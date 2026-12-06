@@ -26,6 +26,7 @@ const HOST = /^[a-z0-9.-]+(?::\d{1,5})?$/i;
 const TILESET = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
 const FONTSTACK = /^[A-Za-z0-9 ,-]{1,1500}$/;
 const SPRITE = /^sprite(@2x)?\.(json|png)$/;
+const PUBLIC_STYLE = 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
 
 /** This site's address as visitors see it. Only Host is read: Cloudflare sets it, and a forwarded header could be forged into the cached style. */
 function publicOrigin(req: Request): string {
@@ -92,6 +93,17 @@ export async function GET(req: Request, { params }: { params: Promise<{ path: st
   const tileset = process.env.BASEMAP_TILESET?.trim() ?? '';
   const configured = !!server && /^https?:\/\//.test(server) && TILESET.test(tileset);
 
+  if (!configured && path.length === 1 && path[0] === 'style') {
+    // Sans serveur de tuiles perso : on sert le style public de CARTO
+    try {
+      const res = await fetch(PUBLIC_STYLE, { signal: AbortSignal.timeout(8_000) });
+      if (res.ok) {
+        return new NextResponse(await res.text(), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=300' },
+        });
+      }
+    } catch { /* retombe sur le 503 ci-dessous */ }
+  }
   if (!configured) {
     return NextResponse.json(
       { error: 'No tile server is set up: set BASEMAP_URL and BASEMAP_TILESET (see .env.example).' },
